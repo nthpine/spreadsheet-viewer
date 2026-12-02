@@ -694,11 +694,6 @@
     }
   }
 
-  const F_BOT_POST = "500 " + 11 * SCALE + "px " + FONT_JP;
-  function drawBotPostLabel() {
-    drawCenteredText(CANVAS_W / 2 + 140, MIN_TOP_PAD, "Bot\u306b\u3088\u308b\u81ea\u52d5\u6295\u7a3f", F_BOT_POST, "#d1d9e0");
-  }
-
   function drawSampleLabel() {
     ctx.save();
     ctx.font = F_SAMPLE;
@@ -731,7 +726,6 @@
     drawLogoWatermark();
     drawScheduleArea(sessions, guideBox);
     drawFooter(cx, footerFirstLineY, guideBox);
-    drawBotPostLabel();
     if (loadError) console.error("[invite] load failed:", loadError);
     document.body.setAttribute("data-count", String(sessions.length));
     document.body.setAttribute("data-total", String(totalUpcoming));
@@ -791,7 +785,6 @@
       document.fonts.load(F_GUIDE_FIRST_BOX_BODY),
       document.fonts.load(F_GUIDE_FIRST_BOX_HINT),
       document.fonts.load(F_SAMPLE),
-      document.fonts.load(F_BOT_POST),
     ])
       .then(function () {
         return document.fonts.ready;
