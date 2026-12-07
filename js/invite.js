@@ -172,7 +172,7 @@
       const key = dateRaw + "\t" + place;
       const g = groups[key] || (groups[key] = { dateRaw: dateRaw, place: place, bySeq: {}, note: "" });
       const seq = parseInt(String(row[0] || "").trim(), 10);
-      if (seq === 1) g.note = String(row[7] || "").trim();
+      if (seq === 1) g.note = String(row[8] || "").trim();
       if (Number.isFinite(seq) && seq >= 1 && seq <= MAX_SLOTS) g.bySeq[seq - 1] = normDisp(row[3]);
     }
     const today = isoOf(new Date());
