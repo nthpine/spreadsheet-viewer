@@ -39,8 +39,10 @@
   const MAX_PARTICIPANTS = 15;
   const HARD_MAX_PARTICIPANTS = 20;
   const MAX_TEAM_SLOTS = 3;
-  /** record シート: H列（0-based index 7）以降が練習試合チームのメンバー名 */
-  const TEAM_MEMBER_COL_START = 7;
+  /** record シート: I列（0-based index 8）。A列が1の行の備考 */
+  const NOTE_COL = 8;
+  /** record シート: I列（0-based index 8）以降が練習試合チームのメンバー名。H列は背番号 */
+  const TEAM_MEMBER_COL_START = 8;
   const TEAM_SLOT_LABELS = ["チームA", "チームB", "チームC"];
   const BUNDLE_CACHE_TTL_MS = 10 * 60 * 1000;
   const BUNDLE_IDB_NAME = "north-pine-viewer";
@@ -326,7 +328,7 @@
 
       const seq = parseInt(String(row[0] || "").trim(), 10);
       if (seq === 1) {
-        groups[key].note = String(row[7] || "").trim();
+        groups[key].note = String(row[NOTE_COL] || "").trim();
       }
       const slotIndex =
         Number.isFinite(seq) && seq >= 1 && seq <= HARD_MAX_PARTICIPANTS ? seq - 1 : null;
@@ -640,6 +642,9 @@
         maxSlots: group.maxSlots,
         sessionType: group.sessionType,
         sessionKey: group.sessionKey,
+        year: group.year,
+        month: group.month,
+        day: group.day,
         mapUrl: group.mapUrl || "",
         note: String(group.note || "").trim(),
       },
@@ -816,11 +821,12 @@
       throw new Error("GAS ウェブアプリ URL が設定されていません。");
     }
 
-    const cacheKey = bundleRecordCacheKey() + "_gas_v4";
+    const cacheKey = bundleRecordCacheKey() + "_gas_v5";
     if (!skipCache) {
       const cached = await readBundleCache(cacheKey);
       if (cached && cached.ok && cached.range && Array.isArray(cached.sessions)) {
-        return applyGasCalendarPayload(cached);
+        const overlaid = await overlayRecordCsvNotesAndMembers(cached, false);
+        return applyGasCalendarPayload(overlaid);
       }
     }
 
@@ -844,8 +850,34 @@
     }
 
     const repaired = await repairGasPayloadMetadata(data);
-    await writeBundleCache(cacheKey, repaired);
-    return applyGasCalendarPayload(repaired);
+    const overlaid = await overlayRecordCsvNotesAndMembers(repaired, skipCache);
+    await writeBundleCache(cacheKey, overlaid);
+    return applyGasCalendarPayload(overlaid);
+  }
+
+  async function overlayRecordCsvNotesAndMembers(data, skipCache) {
+    if (!data || !data.groupByKey) return data;
+    try {
+      const rows = await fetchRecordRows(!!skipCache);
+      const built = buildSessionGroupsFromRows(rows);
+      Object.keys(data.groupByKey).forEach(function (key) {
+        const source = built[key];
+        const group = data.groupByKey[key];
+        if (!source || !group) return;
+        group.note = String(source.note || "").trim();
+        mergeTeamMembersIntoSlots(group.slots, source.bySeq);
+      });
+      if (Array.isArray(data.sessions)) {
+        data.sessions.forEach(function (session) {
+          const group = data.groupByKey[session.sessionKey];
+          if (!group) return;
+          session.note = String(group.note || "").trim();
+        });
+      }
+    } catch (_) {
+      /* CSV が取れない場合は GAS の値を使う */
+    }
+    return data;
   }
 
   async function loadCalendarDataFromCsv(skipCache) {
@@ -954,10 +986,11 @@
     $("modalLoading").classList.toggle("visible", !!show);
   }
 
-  function parseLineupDateMeta(dateLabel) {
+  function parseLineupDateMeta(dateLabel, sessionYear) {
     const label = String(dateLabel || "").trim();
     const now = new Date();
-    let year = now.getFullYear();
+    let year = Number(sessionYear);
+    if (!Number.isFinite(year)) year = now.getFullYear();
     let month = null;
     let day = null;
     let dowJp = "";
@@ -1242,6 +1275,7 @@
         local.sessionType,
         groupMeta && groupMeta.mapUrl,
         note,
+        local.year,
       );
     }
 
@@ -1287,10 +1321,10 @@
     return buildFallbackMapUrl_(place);
   }
 
-  function setModalHeader(dateLabel, place, filledCount, maxSlots, sessionType, mapUrl, note) {
+  function setModalHeader(dateLabel, place, filledCount, maxSlots, sessionType, mapUrl, note, year) {
     const isTeam = sessionType === "team";
     const max = maxSlots || (isTeam ? MAX_TEAM_SLOTS : MAX_PARTICIPANTS);
-    const meta = parseLineupDateMeta(dateLabel);
+    const meta = parseLineupDateMeta(dateLabel, year);
     $("modalTitle").textContent = dateLabel || "日程詳細";
     $("modalDateYear").textContent = meta.year;
     $("modalDateMain").textContent = meta.dateMain;
@@ -1353,6 +1387,7 @@
       sessionType,
       s.mapUrl,
       s.note,
+      s.year,
     );
     renderParticipantSlots(data.slots || [], sessionType, s.maxSlots);
   }
